@@ -12,7 +12,9 @@ namespace Gym_Management_BLL.Service.Interfaces
         IEnumerable<MemberViewModels> GetAllMember();
         MemberViewModels? GetMemberDetails(int MemberId);   
         bool CreateMember(CreateMemberViewModel createMember);
-
-        HealthRecordViewModel? GetMemberHealthRecord(int memberId); 
+        UpdateViewModel? GetMemberForUpdate(int memberId);
+        bool UpdateMember(int MemberId,UpdateViewModel updateMember);
+        HealthRecordViewModel? GetMemberHealthRecord(int memberId);
+        bool DeleteMember(int MemberId);
     }
 }

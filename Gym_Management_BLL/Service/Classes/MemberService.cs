@@ -16,25 +16,28 @@ namespace Gym_Management_BLL.Service.Classes
         private readonly IGenericRepositary<MemberShip> _memberShipRepositary;
         private readonly IPlaneRepositary _planeRepositary;
         private readonly IGenericRepositary<HealthRecord> _healthReccorRepository;
+        private readonly IGenericRepositary<MemberSession> _MemberSessionRepositary;
 
         public MemberService(IGenericRepositary<Member> memberRepoitary,
             IGenericRepositary<MemberShip> memberShipRepositary,
            IPlaneRepositary planeRepositary ,
-           IGenericRepositary<HealthRecord> healthReccorRepository)
+           IGenericRepositary<HealthRecord> healthReccorRepository
+           ,IGenericRepositary<MemberSession> MemberSessionRepositary
+            )
         {
             _memberRepositary = memberRepoitary;
             _memberShipRepositary = memberShipRepositary;
             _planeRepositary = planeRepositary;
             _healthReccorRepository = healthReccorRepository;
+            _MemberSessionRepositary = MemberSessionRepositary;
         }
 
         public bool CreateMember(CreateMemberViewModel createMember)
         {
             try
             {
-                var emailexist = _memberRepositary.GetAll(x => x.Email == createMember.Email).Any();
-                var phoneexist = _memberRepositary.GetAll(x => x.Phone == createMember.Phone).Any();
-                if (emailexist || phoneexist) return false;
+            if(IsEmailExist(createMember.Email) || IsPhoneExist(createMember.Phone)) return false;
+
                 var member = new Member()
                 {
                     Name = createMember.Name,
@@ -63,6 +66,34 @@ namespace Gym_Management_BLL.Service.Classes
             {
                 return false;
             }
+
+        }
+
+        public bool DeleteMember(int MemberId)
+        {
+            var member=_memberRepositary.GetById(MemberId);
+            if(member is null ) return false;
+
+            var HasActiveMemberSession = _MemberSessionRepositary
+                .GetAll(x => x.MemberId == MemberId && x.Session.StartDate > DateTime.Now).Any();
+            if(HasActiveMemberSession  ) return false;
+            var MemberShip = _memberShipRepositary.GetAll(X => X.MemberId == MemberId);
+            try
+            {
+                if (MemberShip.Any())
+                {
+                    foreach (var membership in MemberShip)
+                    {
+                        _memberShipRepositary.Delete(membership);
+                    }
+                }
+                return _memberRepositary.Delete(member) > 0;
+            }
+            catch
+            {
+                return false;
+            }
+
 
         }
 
@@ -96,21 +127,35 @@ namespace Gym_Management_BLL.Service.Classes
                 Email = member.Email,
                 Phone = member.Phone,
                 Gender = member.Gender.ToString(),
-                DateOfBirth = member.DateOfBirth.ToShortDateString()
-                Address=$"{member.Address.BuildingNumber},{member.Address.City} ,{member.Address.Street} ",
-                photo=member.Photo,
+                DateOfBirth = member.DateOfBirth.ToShortDateString(),
+                Address = $"{member.Address.BuildingNumber},{member.Address.City} ,{member.Address.Street} ",
+                photo = member.Photo,
             };
             var ActiveMemberShip = _memberShipRepositary.GetAll(x => x.MemberId == MemberId && x.Statues == "Active").FirstOrDefault();
-            if(ActiveMemberShip is not null)
+            if (ActiveMemberShip is not null)
             {
                 viewModel.MemberShipStartDate = ActiveMemberShip.CreateAt.ToShortDateString();
                 viewModel.MemberShipEndDate = ActiveMemberShip.EndDate.ToShortDateString();
                 var plane = _planeRepositary.GetById(ActiveMemberShip.PlaneId);
                 viewModel.PlaneName = plane?.Name;
-
-                    
             }
             return viewModel;
+        }
+
+        public UpdateViewModel? GetMemberForUpdate(int memberId)
+        {
+            var Member = _memberRepositary.GetById(memberId);
+            if (Member == null) return null;
+            return new UpdateViewModel()
+            {
+                Name = Member.Name,
+                Photo = Member.Photo,
+                Email = Member.Email,
+                Phone = Member.Phone,
+                BuildingNumber = Member.Address.BuildingNumber,
+                Street = Member.Address.Street,
+                City = Member.Address.City,
+            };
         }
 
         public HealthRecordViewModel? GetMemberHealthRecord(int memberId)
@@ -125,5 +170,40 @@ namespace Gym_Management_BLL.Service.Classes
                 Note = memberHealthRecord.Note,
             };
         }
+
+        public bool UpdateMember(int MemberId, UpdateViewModel updateMember)
+        {
+            try
+            {
+            if(IsEmailExist(updateMember.Email) || IsPhoneExist(updateMember.Phone)) return false;
+
+                var Member = _memberRepositary.GetById(MemberId);
+                if (Member == null) return false;
+                Member.Email=updateMember.Email;
+                Member.Phone = updateMember.Phone;
+                Member.Address.City = updateMember.City;
+                Member.Address.Street = updateMember.Street;
+                Member.Address.BuildingNumber = updateMember.BuildingNumber;
+                Member.UpdateAt=DateTime.Now;
+                return _memberRepositary.Update(Member) > 0;
+
+
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        #region HelperMethod
+        private bool IsEmailExist(string email)
+        {
+            return _memberRepositary.GetAll(x => x.Email == email).Any();
+        }
+        private bool IsPhoneExist(string phone)
+        {
+            return _memberRepositary.GetAll(x => x.Phone == phone).Any();
+        }
+        #endregion
     }
 }
